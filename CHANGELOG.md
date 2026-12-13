@@ -4,19 +4,29 @@ All notable changes to Lucy will be documented here.
 
 ## Unreleased — Version 2 preparation
 
-### Documentation
-- Add a project overview and installation/run instructions.
-- Add a user guide covering output files and troubleshooting.
-- Explain the data pipeline and cumulative adjusted-price return calculation.
-- Document external data sources, survivorship bias and responsible-use limitations.
+### Added
+- Add calendar-month seasonal return statistics by ticker.
+- Export the seasonal report to `data/nasdaq_seasonality.csv`.
+- Add unit tests for completed-month handling, missing calendar months, analysis-date boundaries, empty data and company-name mapping.
+- Retrieve up to ten years of daily adjusted prices to support a longer seasonal history.
 
-### Not yet completed
-- Rename `exchange_seasonality.py` to reflect its actual historical-return functionality.
-- Add automated tests for filtering, price extraction, eligibility checks and return calculations.
-- Add structured logging and clearer handling of download failures.
-- Add sample output and a reproducible test fixture.
-- Review dependency pinning, project metadata and licence.
-- Validate the complete workflow before publishing a Version 2 release.
+### Fixed
+- Preserve missing calendar months so multi-month price changes are not misclassified as single-month returns.
+- Ignore price observations dated after the analysis date.
+- Correct the security-name regular expression used by the Nasdaq universe filter.
+- Correct console newline formatting.
+
+### Documentation
+- Reframe the project around seasonal market research and future entry-window analysis.
+- Document the seasonal calculation, CSV fields, assumptions and limitations.
+- Clarify that current seasonal statistics are descriptive and are not forecasts or trading signals.
+
+### Still to verify before release
+- Run the full test suite against the committed repository files.
+- Exercise the complete workflow with a controlled sample dataset.
+- Verify a live data download and CSV export.
+- Review failure handling, reproducibility, dependency compatibility and licence.
+- Review the final README and release notes before publishing Version 2.
 
 ## 1.0 — Initial repository
 
