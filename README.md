@@ -1,31 +1,30 @@
-# Lucy — Nasdaq Historical Return Explorer
+# Lucy — Seasonal Market Analysis & Entry-Window Research
 
-Lucy is a Python command-line analysis tool that retrieves the current Nasdaq-listed company universe, downloads up to five years of daily adjusted share-price history, calculates historical price returns, and exports ranked CSV reports.
+Lucy is a Python research project for exploring historical stock-market behaviour. Its current workflow combines a five-year adjusted-price ranking with calendar-month seasonal statistics for currently listed Nasdaq companies.
 
-> **What Lucy does:** historical market-data analysis.
->
-> **What Lucy does not do:** forecast future returns, recommend securities, or provide investment advice.
+The longer-term research objective is to investigate whether recurring seasonal patterns can help identify historically favourable periods for further entry-window analysis. A historical pattern is not a forecast, a trading signal or proof that a future entry will be profitable.
 
 ## Current status
 
-This repository currently contains the first working analysis script. The documentation and release-readiness work is being prepared on the `docs/v2-preparation` branch. A Version 2 release has **not** been published.
+**Version 2 is under development on the `docs/v2-preparation` branch.** The seasonal-analysis calculation and its unit tests have been added. The full live-data workflow and release checks still need verification; Version 2 has not been released.
 
-## Features
+## Current features
 
-- Retrieves the Nasdaq Trader symbol directory.
-- Filters test issues, ETFs, NextShares and selected non-common-stock security types.
+- Retrieves the current Nasdaq Trader symbol directory.
+- Filters test issues, ETFs, NextShares and selected non-company security types.
 - Converts Nasdaq symbols to Yahoo Finance-compatible symbols where needed.
-- Downloads daily price data in batches using `yfinance`.
-- Uses automatically adjusted prices returned by Yahoo Finance.
-- Calculates the observed-period return for each eligible symbol.
-- Ranks eligible symbols from highest to lowest historical return.
-- Exports a full ranking and a separate list of unavailable or excluded symbols.
+- Downloads up to ten years of daily adjusted-price history in batches using `yfinance`.
+- Preserves the existing five-year cumulative adjusted-price return ranking.
+- Calculates historical calendar-month return statistics from consecutive month-end adjusted prices.
+- Excludes the current, potentially incomplete calendar month.
+- Does not treat a multi-month price move as a one-month return when a calendar month is missing.
+- Exports CSV reports for five-year returns, seasonal statistics and unavailable symbols.
 
 ## Requirements
 
 - Python 3.10 or newer.
 - An internet connection.
-- The packages listed in `requirements.txt`.
+- Packages listed in `requirements.txt`.
 
 ## Installation
 
@@ -34,29 +33,17 @@ Clone the repository and enter its directory:
 ```bash
 git clone https://github.com/selimkanli/Lucy.git
 cd Lucy
-```
-
-Create and activate a virtual environment:
-
-**macOS / Linux**
-
-```bash
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-**Windows PowerShell**
+On Windows PowerShell, create and activate the environment with:
 
 ```powershell
 py -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-Install dependencies:
-
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
 ```
 
 ## Run
@@ -67,41 +54,50 @@ From the repository root:
 python exchange_seasonality.py
 ```
 
-The script downloads current Nasdaq listings and price history. Depending on the number of symbols, network speed and data-provider response, execution may take some time.
+The script retrieves current listings and historical prices from external services. Runtime and data availability depend on network conditions and provider responses.
 
 ## Output files
 
-The script creates a `data/` directory containing:
+The script creates a `data/` directory:
 
 | File | Contents |
 |---|---|
-| `nasdaq_5y_returns.csv` | Ranked eligible symbols and their observed five-year adjusted-price returns |
-| `unavailable_symbols.csv` | Symbols that could not be analysed, with an explanatory reason |
+| `nasdaq_5y_returns.csv` | Eligible symbols ranked by observed five-year cumulative adjusted-price return |
+| `nasdaq_seasonality.csv` | Per-ticker, per-calendar-month historical return statistics |
+| `unavailable_symbols.csv` | Symbols that could not be analysed or were excluded, with a recorded reason |
 
-The ranking CSV includes ticker, company name, observed start and end dates, start and end adjusted prices, and the calculated return.
+The seasonal report includes the number of observations, positive-return frequency, average and median return, standard deviation, best return and worst return for each ticker and calendar month. Returns are represented as decimal values; for example, 0.05 represents 5%.
 
-## Methodology
+## Seasonal methodology in brief
 
-For each eligible symbol, Lucy identifies the available adjusted-price observations within the five-year measurement window and calculates:
+Lucy uses adjusted daily prices to identify the last available observation in each calendar month. It calculates a monthly return only when the preceding calendar month also has an observed month-end price. The current calendar month is excluded.
 
-```text
-observed-period return = (end adjusted price / start adjusted price) - 1
-```
+For each ticker and calendar month, Lucy summarises the historical observations. A high positive-return frequency alone is not enough to establish a reliable seasonal effect. Sample size, average and median returns, dispersion, downside outcomes, data quality and out-of-sample validation all matter.
 
-This is a cumulative return over the observations used. It is **not** an annualised return (CAGR). The precise observation dates can differ between securities because of trading calendars and data availability.
+See [Methodology](docs/METHODOLOGY.md), [User Guide](docs/USER_GUIDE.md) and [Data Sources and Limitations](docs/DATA_SOURCES_AND_LIMITATIONS.md).
 
-See [Methodology](docs/METHODOLOGY.md) for implementation details and [Data sources and limitations](docs/DATA_SOURCES_AND_LIMITATIONS.md) for important interpretation limits.
+## What Lucy does not yet do
 
-## Help
+The current seasonal layer is descriptive. It does not yet detect broader bull-market regimes, test future returns after candidate entry months, compare candidate entry windows with buy-and-hold, or validate a strategy out of sample. Those are separate research steps and must not be implied by the current CSV output.
 
-See the [User Guide](docs/USER_GUIDE.md) for setup, execution, outputs and troubleshooting.
+## Important limitations
+
+- The universe is based on companies listed now, not every company listed throughout the historical period. This creates survivorship bias.
+- Yahoo Finance data coverage and historical adjustments are external dependencies.
+- Missing observations can reduce the number of usable monthly returns.
+- Historical performance does not predict future performance.
+- Brokerage fees, taxes, spreads, slippage and market impact are not modelled.
+- Lucy is an exploratory research tool, not investment advice or a buy/sell recommendation.
 
 ## Project structure
 
 ```text
 Lucy/
 ├── exchange_seasonality.py
+├── seasonal_analysis.py
 ├── requirements.txt
+├── tests/
+│   └── test_seasonal_analysis.py
 ├── README.md
 ├── CHANGELOG.md
 └── docs/
@@ -110,24 +106,6 @@ Lucy/
     └── DATA_SOURCES_AND_LIMITATIONS.md
 ```
 
-## Important limitations
-
-- The universe is based on companies listed **now**, not every company that was listed throughout the historical period. This creates survivorship bias.
-- Historical performance does not predict future performance.
-- Price history may be missing, delayed, revised or unavailable.
-- Results do not include brokerage fees, taxes, slippage or an investor-specific trading strategy.
-- The project is an exploratory analysis tool, not a substitute for independent financial research.
-
-Read the limitations document before interpreting or sharing results.
-
-## Contributing
-
-Bug reports, reproducible examples and suggestions are welcome through GitHub Issues. Changes should include tests for modified calculations or data-handling behaviour.
-
 ## Licence
 
-No open-source licence is currently included in this repository. Until a licence is added, users should not assume that they have permission to reuse, modify or redistribute the code. See [Choose a License](https://choosealicense.com/) before selecting one.
-
-## Author
-
-Created by [selimkanli](https://github.com/selimkanli).
+No open-source licence is currently included. Until one is added, users should not assume permission to reuse, modify or redistribute the code.
