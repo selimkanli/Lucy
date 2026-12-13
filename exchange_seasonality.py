@@ -1,4 +1,4 @@
-"""Rank currently Nasdaq-listed companies by their historical five-year returns."""
+"""Explore five-year Nasdaq returns and recurring calendar-month patterns."""
 
 from io import StringIO
 from pathlib import Path
@@ -7,9 +7,12 @@ from urllib.request import urlopen
 import pandas as pd
 import yfinance as yf
 
+from seasonal_analysis import build_seasonal_analysis
+
 
 NASDAQ_LIST_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 DOWNLOAD_BATCH_SIZE = 50
+DOWNLOAD_PERIOD = "10y"
 TOP_COUNT = 20
 OUTPUT_DIR = Path("data")
 
@@ -36,7 +39,7 @@ def load_nasdaq_companies() -> pd.DataFrame:
     listings = listings.fillna("")
     security_name = listings["Security Name"]
     non_company_security = security_name.str.contains(
-        r"\b(warrants?|rights?|units?|notes?|debentures?|preferred)\b",
+        r"\\b(warrants?|rights?|units?|notes?|debentures?|preferred)\\b",
         case=False,
         regex=True,
     )
@@ -93,7 +96,7 @@ def download_prices(tickers: list[str]) -> tuple[dict[str, pd.Series], dict[str,
         batch = tickers[offset : offset + DOWNLOAD_BATCH_SIZE]
         data = yf.download(
             tickers=batch,
-            period="5y",
+            period=DOWNLOAD_PERIOD,
             interval="1d",
             auto_adjust=True,
             progress=False,
@@ -168,49 +171,47 @@ def main() -> None:
     companies = load_nasdaq_companies()
     print(f"Found {len(companies):,} currently listed Nasdaq company symbols.")
     prices, unavailable = download_prices(companies["Yahoo Symbol"].tolist())
-    ranking, excluded = build_return_ranking(
-        companies,
-        prices,
-        pd.Timestamp.today().normalize(),
-    )
+    as_of = pd.Timestamp.today().normalize()
+
+    ranking, excluded = build_return_ranking(companies, prices, as_of)
     unavailable.update(excluded)
+    seasonal = build_seasonal_analysis(companies, prices, as_of)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     ranking.to_csv(OUTPUT_DIR / "nasdaq_5y_returns.csv", index=False)
+    seasonal.to_csv(OUTPUT_DIR / "nasdaq_seasonality.csv", index=False)
     pd.DataFrame(
         sorted(unavailable.items()),
         columns=["ticker", "reason"],
     ).to_csv(OUTPUT_DIR / "unavailable_symbols.csv", index=False)
 
-    print(f"\nTop {min(TOP_COUNT, len(ranking))} by adjusted-price return:")
+    print(f"\\nTop {min(TOP_COUNT, len(ranking))} by adjusted-price return:")
     display = ranking.head(TOP_COUNT).copy()
     display["five_year_return"] = display["five_year_return"].map(
         lambda value: f"{value:.2%}"
     )
     print(
         display[
-            [
-                "ticker",
-                "company",
-                "start_date",
-                "end_date",
-                "five_year_return",
-            ]
+            ["ticker", "company", "start_date", "end_date", "five_year_return"]
         ].to_string(index=False)
     )
     print(
-        f"\nRanked {len(ranking):,} companies; "
+        f"\\nSeasonal statistics generated for {seasonal['ticker'].nunique():,} "
+        f"companies across {len(seasonal):,} ticker/month combinations."
+    )
+    print(
+        f"Ranked {len(ranking):,} companies; "
         f"{len(unavailable):,} were excluded or had unavailable data."
     )
     print(
-        "This ranks historical five-year performance only; the dates are the "
-        "measurement period, not a prediction of when to buy or sell."
+        "Seasonal statistics describe historical calendar-month patterns. "
+        "They are not forecasts or buy/sell signals."
     )
     print(
         "The universe contains companies listed now, so it excludes companies "
         "that delisted during the period and has survivorship bias."
     )
-    print(f"\nSaved results in: {OUTPUT_DIR}/")
+    print(f"\\nSaved results in: {OUTPUT_DIR}/")
 
 
 if __name__ == "__main__":
