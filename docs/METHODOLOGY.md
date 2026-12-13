@@ -2,26 +2,28 @@
 
 ## 1. Purpose
 
-Lucy ranks the currently listed Nasdaq company universe by cumulative adjusted-price return over an approximately five-year observation window. It is a historical screening and exploratory data-analysis tool.
+Lucy currently provides two descriptive views of the current Nasdaq-listed company universe:
 
-It does not estimate future returns or produce investment recommendations.
+1. A ranking by cumulative adjusted-price return over an approximately five-year observation window.
+2. Historical calendar-month return statistics based on up to ten years of downloaded daily adjusted prices.
+
+The seasonal analysis is intended as a research foundation for investigating recurring market patterns and, in a later layer, candidate entry windows. It does not estimate future returns or produce investment recommendations.
 
 ## 2. Data pipeline
 
-The current script implements the following sequence:
+The current workflow:
 
-1. **Universe retrieval** — downloads the Nasdaq Trader Nasdaq-listed symbol directory.
-2. **Directory validation** — checks that expected columns are present.
-3. **Universe filtering** — excludes test issues, ETFs, NextShares and security names matching selected non-company instruments (warrants, rights, units, notes, debentures and preferred securities).
-4. **Symbol conversion** — replaces periods in Nasdaq symbols with hyphens for Yahoo Finance symbol compatibility.
-5. **Price retrieval** — requests five years of daily data in batches of 50 symbols using `yfinance`, with `auto_adjust=True`.
-6. **Price extraction** — handles both single-level and MultiIndex column layouts returned by the data library.
-7. **Data cleaning** — removes missing observations, duplicate dates and timezone information, then sorts observations chronologically.
-8. **Eligibility checks** — checks that the first observation is within seven days after the five-year cutoff and that the last observation is no more than ten days before the analysis date.
-9. **Return calculation** — calculates cumulative return using the first and last eligible adjusted-price observations.
-10. **Ranking and export** — sorts returns descending and writes CSV reports.
+1. Downloads the Nasdaq Trader Nasdaq-listed symbol directory.
+2. Validates the expected directory columns.
+3. Excludes test issues, ETFs, NextShares and selected security names matching warrants, rights, units, notes, debentures and preferred securities.
+4. Converts periods in Nasdaq symbols to hyphens for Yahoo Finance compatibility.
+5. Downloads up to ten years of daily data in batches of 50 symbols using `yfinance` with `auto_adjust=True`.
+6. Extracts the adjusted `Close` series from single-level or MultiIndex provider output.
+7. Removes missing observations, duplicate dates and timezone information, then sorts observations chronologically.
+8. Uses the available history for the seasonal analysis and applies the existing five-year eligibility checks to the ranking.
+9. Exports the ranking, seasonal statistics and unavailable-symbol reports.
 
-## 3. Return calculation
+## 3. Five-year cumulative return
 
 For a symbol with eligible start and end adjusted prices:
 
@@ -29,57 +31,69 @@ For a symbol with eligible start and end adjusted prices:
 R = (P_end / P_start) - 1
 ```
 
-Where:
+Where `P_start` and `P_end` are the first and last eligible adjusted-price observations in the five-year measurement window. This is cumulative observed-period return, not CAGR. Exact observation dates are included in the CSV.
 
-- `P_start` is the first eligible adjusted-price observation in the measurement window.
-- `P_end` is the last eligible adjusted-price observation.
-- `R` is the cumulative observed-period return.
+## 4. Calendar-month seasonal returns
 
-Example: if the starting adjusted price is 40 and the ending adjusted price is 50:
+### 4.1 Month-end prices
+
+For each ticker, daily adjusted prices are grouped by calendar month. The last available adjusted-price observation in each month is used as that month's observed month-end price.
+
+### 4.2 Monthly return
+
+A monthly return is calculated from consecutive calendar-month observations:
 
 ```text
-R = (50 / 40) - 1 = 0.25 = 25%
+monthly return = (current month-end adjusted price /
+                  previous month-end adjusted price) - 1
 ```
 
-This is a cumulative return, not a compound annual growth rate (CAGR). The actual start and end dates are written to the output so users can inspect the observation period.
+A missing calendar month remains a gap. Lucy does not calculate a return across that gap and label it as if it were a single-month return. This avoids mixing multi-month holding periods into a calendar-month seasonal statistic.
 
-## 4. Adjusted prices
+Only observations dated on or before the analysis date are considered. The current calendar month is excluded because its final monthly observation may not yet exist.
 
-The downloader sets `auto_adjust=True` and the script extracts the `Close` field returned by yfinance. The intention is to use automatically adjusted historical prices rather than unadjusted nominal closing prices. The exact adjustment and data semantics are determined by the upstream provider and library version.
+### 4.3 Grouping and statistics
 
-## 5. Data quality checks
+Returns are grouped by ticker and calendar month (January through December). For each group, Lucy reports:
 
-The script currently:
+| Field | Meaning |
+|---|---|
+| `observations` | Number of valid monthly returns in the group |
+| `positive_years` | Number of observations with a return greater than zero |
+| `positive_year_frequency` | Positive observations divided by all observations |
+| `average_return` | Arithmetic mean of the observed monthly returns |
+| `median_return` | Median observed monthly return |
+| `return_std_dev` | Sample standard deviation; undefined for one observation |
+| `best_return` | Highest observed monthly return |
+| `worst_return` | Lowest observed monthly return |
 
-- Validates required columns in the Nasdaq symbol directory.
-- Rejects an empty filtered universe.
-- Drops missing price observations.
-- Removes duplicate dates, retaining the last occurrence.
-- Requires a usable starting price greater than zero.
-- Excludes symbols without sufficient history.
-- Excludes symbols whose latest available observation is more than ten days old.
-- Records reasons for unavailable or excluded symbols.
+The positive-return frequency is descriptive. For example, a month that was positive in eight of ten observations is not automatically a dependable entry window. The size of returns, downside outcomes, dispersion, sample size and the broader market regime also matter.
 
-These checks improve consistency but do not guarantee that every downloaded price series is correct or complete.
+## 5. Interpretation and research boundaries
 
-## 6. Ranking
+Seasonality and bull-market detection are different questions. A calendar month may have a positive historical tendency without the market being in a broader bull regime. Conversely, a bull market may persist through seasonally weak months.
 
-Eligible securities are sorted by `five_year_return` in descending order. The console displays up to 20 rows, while the CSV contains the full eligible ranking.
+The current Layer 2 implementation describes calendar-month history. It does not yet:
+- classify bull or bear market regimes;
+- measure returns after a candidate entry month;
+- compare candidate entry windows with buy-and-hold or a benchmark;
+- estimate transaction costs or investor-specific outcomes;
+- establish statistical significance or a tradable seasonal effect;
+- validate a candidate strategy on data not used to discover it.
 
-The rank is based only on the calculated historical return. It does not account for volatility, drawdowns, liquidity, valuation, risk, investor objectives or portfolio diversification.
+Any later entry-window research should examine forward returns, downside risk, sample size, multiple-testing risk and out-of-sample performance. It should avoid selecting a pattern solely because it looks attractive in the same historical data used to discover it.
 
-## 7. Implementation map
+## 6. Implementation map
 
 | Function | Responsibility |
 |---|---|
 | `load_nasdaq_companies()` | Retrieve, validate and filter the Nasdaq symbol directory |
-| `extract_close_prices()` | Extract a symbol's close-price series from provider output |
+| `extract_close_prices()` | Extract a symbol's adjusted close series |
 | `download_prices()` | Download price data in batches and record unavailable symbols |
-| `build_return_ranking()` | Apply eligibility checks and calculate/sort returns |
-| `main()` | Orchestrate the workflow, print a summary and export CSV files |
+| `build_return_ranking()` | Apply five-year eligibility checks and calculate/sort cumulative returns |
+| `build_seasonal_analysis()` | Calculate consecutive month-end returns and calendar-month statistics |
+| `main()` | Orchestrate downloads, analysis, console output and CSV exports |
 
-## 8. Known methodological limitations
+## 7. Known limitations
 
-The current implementation uses a current listing universe, a fixed five-year lookback, daily data, a seven-day start tolerance and a ten-day end-recency threshold. These are implementation choices, not universal financial standards.
-
-The current script does not calculate CAGR, volatility, maximum drawdown, benchmark-relative performance or risk-adjusted returns. These may be considered as future enhancements, but should be added with explicit definitions and tests.
+The universe consists of companies listed at the time of execution. Delisted companies may be absent, creating survivorship bias. Price history, corporate-action adjustments, ticker mappings and data availability depend on external providers. The current implementation does not guarantee a complete historical universe or fully reproducible data snapshot.
