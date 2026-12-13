@@ -39,7 +39,7 @@ def load_nasdaq_companies() -> pd.DataFrame:
     listings = listings.fillna("")
     security_name = listings["Security Name"]
     non_company_security = security_name.str.contains(
-        r"\\b(warrants?|rights?|units?|notes?|debentures?|preferred)\\b",
+        r"\b(warrants?|rights?|units?|notes?|debentures?|preferred)\b",
         case=False,
         regex=True,
     )
@@ -185,7 +185,7 @@ def main() -> None:
         columns=["ticker", "reason"],
     ).to_csv(OUTPUT_DIR / "unavailable_symbols.csv", index=False)
 
-    print(f"\\nTop {min(TOP_COUNT, len(ranking))} by adjusted-price return:")
+    print(f"\nTop {min(TOP_COUNT, len(ranking))} by adjusted-price return:")
     display = ranking.head(TOP_COUNT).copy()
     display["five_year_return"] = display["five_year_return"].map(
         lambda value: f"{value:.2%}"
@@ -196,7 +196,7 @@ def main() -> None:
         ].to_string(index=False)
     )
     print(
-        f"\\nSeasonal statistics generated for {seasonal['ticker'].nunique():,} "
+        f"\nSeasonal statistics generated for {seasonal['ticker'].nunique():,} "
         f"companies across {len(seasonal):,} ticker/month combinations."
     )
     print(
@@ -211,7 +211,7 @@ def main() -> None:
         "The universe contains companies listed now, so it excludes companies "
         "that delisted during the period and has survivorship bias."
     )
-    print(f"\\nSaved results in: {OUTPUT_DIR}/")
+    print(f"\nSaved results in: {OUTPUT_DIR}/")
 
 
 if __name__ == "__main__":
