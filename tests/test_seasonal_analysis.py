@@ -40,6 +40,40 @@ class SeasonalAnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(march["average_return"], -0.10, places=8)
         self.assertTrue(april.empty)
 
+    def test_missing_calendar_month_does_not_create_multimonth_return(self):
+        dates = pd.to_datetime(
+            ["2023-01-31", "2023-03-31", "2023-04-30"]
+        )
+        prices = pd.Series([100.0, 120.0, 132.0], index=dates)
+
+        result = build_seasonal_analysis(
+            self.companies,
+            {"ABC": prices},
+            pd.Timestamp("2023-05-15"),
+        )
+
+        march = result.loc[result["month_number"].eq(3)]
+        april = result.loc[result["month_number"].eq(4)]
+
+        self.assertTrue(march.empty)
+        self.assertEqual(april.iloc[0]["observations"], 1)
+        self.assertAlmostEqual(april.iloc[0]["average_return"], 0.10)
+
+    def test_prices_after_as_of_date_are_ignored(self):
+        dates = pd.to_datetime(
+            ["2023-01-31", "2023-02-28", "2023-03-31", "2023-04-30"]
+        )
+        prices = pd.Series([100.0, 110.0, 121.0, 200.0], index=dates)
+
+        result = build_seasonal_analysis(
+            self.companies,
+            {"ABC": prices},
+            pd.Timestamp("2023-03-15"),
+        )
+
+        self.assertEqual(result["month_number"].tolist(), [2])
+        self.assertAlmostEqual(result.iloc[0]["average_return"], 0.10)
+
     def test_empty_or_insufficient_price_data_returns_empty_frame(self):
         result = build_seasonal_analysis(
             self.companies,
