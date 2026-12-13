@@ -28,8 +28,9 @@ def build_seasonal_analysis(
 ) -> pd.DataFrame:
     """Summarise historical returns by calendar month for each company.
 
-    Monthly returns are calculated from consecutive month-end adjusted closes.
-    The current calendar month is excluded because it may be incomplete.
+    Returns compare consecutive calendar-month-end adjusted closes. Months
+    without an observed close are kept as gaps, so a multi-month move is never
+    mislabelled as a one-month return. The current calendar month is excluded.
     """
     as_of = pd.Timestamp(as_of).normalize()
     current_month = as_of.to_period("M")
@@ -46,12 +47,19 @@ def build_seasonal_analysis(
             series.index = series.index.tz_localize(None)
         series = series[~series.index.duplicated(keep="last")].sort_index()
         series = pd.to_numeric(series, errors="coerce").dropna()
-        series = series[series > 0]
+        series = series[(series > 0) & (series.index <= as_of)]
         if series.empty:
             continue
 
-        month_end_prices = series.resample("M").last().dropna()
-        monthly_returns = month_end_prices.pct_change(fill_method=None).dropna()
+        month_end_prices = series.resample("ME").last()
+        complete_month_range = pd.date_range(
+            start=month_end_prices.index.min(),
+            end=month_end_prices.index.max(),
+            freq="ME",
+        )
+        month_end_prices = month_end_prices.reindex(complete_month_range)
+        monthly_returns = month_end_prices.pct_change(fill_method=None)
+        monthly_returns = monthly_returns.dropna()
         monthly_returns = monthly_returns[
             monthly_returns.index.to_period("M") < current_month
         ]
