@@ -36,7 +36,7 @@ class SeasonalEffectValidationTests(unittest.TestCase):
         )
         self.assertEqual(result["observations"], 3)
         self.assertAlmostEqual(result["mean_excess_return"], 0.0, places=10)
-        self.assertEqual(result["conclusion"], "insufficient_history")
+        self.assertEqual(result["conclusion"], "outperformance_not_established")
         self.assertFalse(np.isnan(result["bootstrap_mean_ci_low"]))
 
     def test_short_history_is_not_mistaken_for_confirmation(self):
