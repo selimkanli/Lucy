@@ -5,6 +5,7 @@ import pandas as pd
 
 from seasonal_effect_validation import (
     benjamini_hochberg,
+    benjamini_yekutieli,
     build_control_windows,
     validate_santa_claus_effect,
 )
@@ -76,6 +77,26 @@ class SeasonalEffectValidationTests(unittest.TestCase):
         self.assertAlmostEqual(adjusted[1], 0.04)
         self.assertAlmostEqual(adjusted[2], 0.04)
         self.assertTrue(np.isnan(adjusted[3]))
+
+    def test_benjamini_yekutieli_is_more_conservative_than_bh(self):
+        p_values = [0.01, 0.04, 0.03, float("nan")]
+        bh = benjamini_hochberg(p_values)
+        by = benjamini_yekutieli(p_values)
+        harmonic_factor = 1 + 1 / 2 + 1 / 3
+        for bh_value, by_value in zip(bh[:3], by[:3]):
+            self.assertAlmostEqual(by_value, min(bh_value * harmonic_factor, 1.0))
+            self.assertGreaterEqual(by_value, bh_value)
+        self.assertTrue(np.isnan(by[3]))
+
+    def test_benjamini_yekutieli_handles_empty_and_all_nan(self):
+        self.assertEqual(benjamini_yekutieli([]), [])
+        self.assertTrue(np.isnan(benjamini_yekutieli([float("nan")])[0]))
+
+    def test_benjamini_yekutieli_rejects_invalid_p_values(self):
+        with self.assertRaises(ValueError):
+            benjamini_yekutieli([0.2, 1.1])
+        with self.assertRaises(ValueError):
+            benjamini_yekutieli([0.2, float("inf")])
 
     def test_benjamini_hochberg_rejects_invalid_p_values(self):
         with self.assertRaises(ValueError):
