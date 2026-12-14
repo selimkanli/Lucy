@@ -87,6 +87,31 @@ def benjamini_hochberg(p_values) -> list[float]:
     return adjusted.tolist()
 
 
+def benjamini_yekutieli(p_values) -> list[float]:
+    """Return Benjamini-Yekutieli adjusted p-values, preserving input order.
+
+    BY controls the false discovery rate under arbitrary dependence by
+    multiplying the BH adjusted p-values by the harmonic factor
+    c_m = sum(1 / i for i in 1..m), capped at 1. NaN values remain NaN
+    and are excluded from the correction family.
+    """
+    values = np.asarray(list(p_values), dtype=float)
+    if np.any(np.isinf(values)) or np.any(
+        (values[np.isfinite(values)] < 0) | (values[np.isfinite(values)] > 1)
+    ):
+        raise ValueError("p-values must be between 0 and 1; infinity is invalid.")
+
+    adjusted_bh = np.asarray(benjamini_hochberg(values), dtype=float)
+    valid_count = int(np.isfinite(values).sum())
+    if valid_count == 0:
+        return adjusted_bh.tolist()
+
+    harmonic_factor = float(np.sum(1.0 / np.arange(1, valid_count + 1)))
+    valid = np.isfinite(values)
+    adjusted_bh[valid] = np.minimum(adjusted_bh[valid] * harmonic_factor, 1.0)
+    return adjusted_bh.tolist()
+
+
 def _infer_annual_excess(excess: pd.Series, *, bootstrap_samples: int, random_state: int):
     """Calculate annual-level t inference, sign test and bootstrap CI."""
     values = excess.to_numpy(dtype=float)
