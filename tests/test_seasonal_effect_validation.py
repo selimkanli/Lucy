@@ -1,8 +1,10 @@
 import unittest
 
+import numpy as np
 import pandas as pd
 
 from seasonal_effect_validation import (
+    benjamini_hochberg,
     build_control_windows,
     validate_santa_claus_effect,
 )
@@ -28,28 +30,56 @@ class SeasonalEffectValidationTests(unittest.TestCase):
 
     def test_equal_daily_growth_does_not_show_santa_outperformance(self):
         result = validate_santa_claus_effect(
-            self.prices, start_year=2020, end_year=2022, minimum_years=1
+            self.prices, start_year=2020, end_year=2022, minimum_years=2,
+            bootstrap_samples=500,
         )
         self.assertEqual(result["observations"], 3)
         self.assertAlmostEqual(result["mean_excess_return"], 0.0, places=10)
-        self.assertEqual(result["conclusion"], "outperformance_not_established")
+        self.assertEqual(result["conclusion"], "insufficient_history")
+        self.assertTrue(np.isnan(result["bootstrap_mean_ci_low"]) is False)
 
     def test_short_history_is_not_mistaken_for_confirmation(self):
         result = validate_santa_claus_effect(
-            self.prices, start_year=2020, end_year=2022, minimum_years=10
+            self.prices, start_year=2020, end_year=2022, minimum_years=20,
+            bootstrap_samples=200,
         )
         self.assertEqual(result["conclusion"], "insufficient_history")
 
     def test_empty_history_returns_insufficient_history(self):
         result = validate_santa_claus_effect(
-            pd.Series(dtype=float), minimum_years=1
+            pd.Series(dtype=float), minimum_years=2
         )
         self.assertEqual(result["observations"], 0)
         self.assertEqual(result["conclusion"], "insufficient_history")
+        self.assertTrue(np.isnan(result["one_sample_t_p_value"]))
 
-    def test_minimum_years_must_be_positive(self):
+    def test_minimum_years_must_be_at_least_two(self):
         with self.assertRaises(ValueError):
-            validate_santa_claus_effect(self.prices, minimum_years=0)
+            validate_santa_claus_effect(self.prices, minimum_years=1)
+
+    def test_bootstrap_is_reproducible(self):
+        first = validate_santa_claus_effect(
+            self.prices, start_year=2020, end_year=2022, minimum_years=2,
+            bootstrap_samples=500, random_state=7,
+        )
+        second = validate_santa_claus_effect(
+            self.prices, start_year=2020, end_year=2022, minimum_years=2,
+            bootstrap_samples=500, random_state=7,
+        )
+        self.assertEqual(
+            first["bootstrap_mean_ci_low"], second["bootstrap_mean_ci_low"]
+        )
+
+    def test_benjamini_hochberg_preserves_order_and_nan(self):
+        adjusted = benjamini_hochberg([0.01, 0.04, 0.03, float("nan")])
+        self.assertAlmostEqual(adjusted[0], 0.03)
+        self.assertAlmostEqual(adjusted[1], 0.04)
+        self.assertAlmostEqual(adjusted[2], 0.04)
+        self.assertTrue(np.isnan(adjusted[3]))
+
+    def test_benjamini_hochberg_rejects_invalid_p_values(self):
+        with self.assertRaises(ValueError):
+            benjamini_hochberg([0.2, 1.1])
 
 
 if __name__ == "__main__":
