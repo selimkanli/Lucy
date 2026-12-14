@@ -57,13 +57,13 @@ class BatchHypothesisValidationTests(unittest.TestCase):
                 "asset", "entry_month", "holding_months", "forward_return"
             ]), false_discovery_rate=1.0)
 
-    def test_constant_positive_sample_has_defined_p_value(self):
+    def test_constant_sample_is_not_given_degenerate_t_test_p_value(self):
         data = pd.DataFrame([{
             "asset": "AAA", "entry_month": "January",
             "holding_months": 3, "forward_return": 0.05,
         }] * 8)
         result = validate_hypothesis_batch(data)
-        self.assertEqual(result.loc[0, "raw_p_value"], 0.0)
+        self.assertTrue(np.isnan(result.loc[0, "raw_p_value"]))
 
 
 if __name__ == "__main__":
