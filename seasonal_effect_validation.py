@@ -71,8 +71,10 @@ def benjamini_hochberg(p_values) -> list[float]:
     NaN values remain NaN and are excluded from the correction family.
     """
     values = np.asarray(list(p_values), dtype=float)
-    if np.any((values[np.isfinite(values)] < 0) | (values[np.isfinite(values)] > 1)):
-        raise ValueError("p-values must be between 0 and 1.")
+    if np.any(np.isinf(values)) or np.any(
+        (values[np.isfinite(values)] < 0) | (values[np.isfinite(values)] > 1)
+    ):
+        raise ValueError("p-values must be between 0 and 1; infinity is invalid.")
     adjusted = np.full(values.shape, np.nan, dtype=float)
     valid = np.flatnonzero(np.isfinite(values))
     if not len(valid):
