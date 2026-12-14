@@ -50,7 +50,7 @@ def validate_hypothesis_batch(
     if missing:
         raise ValueError(f"Missing required columns: {sorted(missing)}.")
 
-    frame = observations[list(REQUIRED_COLUMNS)].copy()
+    frame = observations[["asset", "entry_month", "holding_months", "forward_return"]].copy()
     if frame[["asset", "entry_month", "holding_months"]].isna().any().any():
         raise ValueError("Asset, entry_month and holding_months cannot be missing.")
     frame["asset"] = frame["asset"].astype(str).str.strip()
@@ -59,8 +59,10 @@ def validate_hypothesis_batch(
         raise ValueError("Asset and entry_month values cannot be blank.")
 
     frame["holding_months"] = pd.to_numeric(frame["holding_months"], errors="coerce")
-    if frame["holding_months"].isna().any() or (frame["holding_months"] <= 0).any():
-        raise ValueError("holding_months must contain positive numbers.")
+    if (frame["holding_months"].isna().any()
+            or (frame["holding_months"] <= 0).any()
+            or not np.equal(frame["holding_months"], np.floor(frame["holding_months"])).all()):
+        raise ValueError("holding_months must contain positive whole numbers.")
     frame["forward_return"] = pd.to_numeric(frame["forward_return"], errors="coerce")
     if frame["forward_return"].isna().any() or not np.isfinite(frame["forward_return"]).all():
         raise ValueError("forward_return must contain finite numeric values.")
@@ -78,9 +80,7 @@ def validate_hypothesis_batch(
         if eligible:
             # A constant positive sample is evidence against a zero mean;
             # a constant non-positive sample cannot support mean > 0.
-            if np.all(values == values[0]):
-                p_value = 0.0 if values[0] > 0 else 1.0
-            else:
+            if not np.all(values == values[0]):
                 p_value = float(
                     stats.ttest_1samp(values, popmean=0.0, alternative="greater").pvalue
                 )
