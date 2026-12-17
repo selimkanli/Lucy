@@ -8,7 +8,7 @@ import pandas as pd
 import yfinance as yf
 
 from seasonal_analysis import build_seasonal_analysis
-
+from entry_window_engine import historical_entry_observations
 
 NASDAQ_LIST_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 DOWNLOAD_BATCH_SIZE = 50
@@ -39,7 +39,7 @@ def load_nasdaq_companies() -> pd.DataFrame:
     listings = listings.fillna("")
     security_name = listings["Security Name"]
     non_company_security = security_name.str.contains(
-        r"\b(warrants?|rights?|units?|notes?|debentures?|preferred)\b",
+        r"\b(?:warrants?|rights?|units?|notes?|debentures?|preferred)\b",
         case=False,
         regex=True,
     )
@@ -150,15 +150,16 @@ def build_return_ranking(
             continue
 
         records.append(
-            {
-                "ticker": ticker,
-                "company": name,
-                "start_date": period.index[0].date().isoformat(),
-                "end_date": period.index[-1].date().isoformat(),
-                "start_adjusted_price": start_price,
-                "end_adjusted_price": end_price,
-                "five_year_return": end_price / start_price - 1,
-            }
+        {
+        "ticker": ticker,
+        "yahoo_symbol": yahoo_symbol,
+        "company": name,
+        "start_date": period.index[0].date().isoformat(),
+        "end_date": period.index[-1].date().isoformat(),
+        "start_adjusted_price": start_price,
+        "end_adjusted_price": end_price,
+        "five_year_return": end_price / start_price - 1,
+        }
         )
 
     ranking = pd.DataFrame.from_records(records)
@@ -170,47 +171,98 @@ def build_return_ranking(
 def main() -> None:
     companies = load_nasdaq_companies()
     print(f"Found {len(companies):,} currently listed Nasdaq company symbols.")
+
     prices, unavailable = download_prices(companies["Yahoo Symbol"].tolist())
     as_of = pd.Timestamp.today().normalize()
 
     ranking, excluded = build_return_ranking(companies, prices, as_of)
+    top_companies = ranking.head(TOP_COUNT)
     unavailable.update(excluded)
-    seasonal = build_seasonal_analysis(companies, prices, as_of)
+
+    # Collect historical entry observations for the top companies.
+    observation_frames = []
+
+    for company in top_companies.itertuples(index=False):
+        ticker = company.ticker
+        yahoo_symbol = company.yahoo_symbol
+
+        company_prices = prices[yahoo_symbol]
+
+        observations = historical_entry_observations(
+            company_prices,
+            holding_periods=(1, 3, 6, 12),
+            as_of=as_of,
+        )
+
+        observations["asset"] = ticker
+        observations["company"] = company.company
+
+        observation_frames.append(observations)
+
+    # Combine observations from all selected companies.
+    if observation_frames:
+        all_observations = pd.concat(
+            observation_frames,
+            ignore_index=True,
+        )
+    else:
+        all_observations = pd.DataFrame()
+
+    seasonal = build_seasonal_analysis(top_companies, prices, as_of)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     ranking.to_csv(OUTPUT_DIR / "nasdaq_5y_returns.csv", index=False)
     seasonal.to_csv(OUTPUT_DIR / "nasdaq_seasonality.csv", index=False)
+
     pd.DataFrame(
         sorted(unavailable.items()),
         columns=["ticker", "reason"],
     ).to_csv(OUTPUT_DIR / "unavailable_symbols.csv", index=False)
 
+    # Save the individual entry observations.
+    all_observations.to_csv(
+        OUTPUT_DIR / "nasdaq_entry_observations.csv",
+        index=False,
+    )
+
     print(f"\nTop {min(TOP_COUNT, len(ranking))} by adjusted-price return:")
+
     display = ranking.head(TOP_COUNT).copy()
     display["five_year_return"] = display["five_year_return"].map(
         lambda value: f"{value:.2%}"
     )
+
     print(
         display[
             ["ticker", "company", "start_date", "end_date", "five_year_return"]
         ].to_string(index=False)
     )
+
+    print(
+        f"\nGenerated {len(all_observations):,} entry observations "
+        f"for {all_observations['asset'].nunique() if not all_observations.empty else 0:,} companies."
+    )
+
     print(
         f"\nSeasonal statistics generated for {seasonal['ticker'].nunique():,} "
         f"companies across {len(seasonal):,} ticker/month combinations."
     )
+
     print(
         f"Ranked {len(ranking):,} companies; "
         f"{len(unavailable):,} were excluded or had unavailable data."
     )
+
     print(
         "Seasonal statistics describe historical calendar-month patterns. "
         "They are not forecasts or buy/sell signals."
     )
+
     print(
         "The universe contains companies listed now, so it excludes companies "
         "that delisted during the period and has survivorship bias."
     )
+
     print(f"\nSaved results in: {OUTPUT_DIR}/")
 
 
